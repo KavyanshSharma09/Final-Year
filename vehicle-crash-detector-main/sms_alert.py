@@ -1,5 +1,9 @@
 import os
-import requests
+import re
+from twilio.base.exceptions import TwilioRestException
+from twilio.rest import Client
+
+
 class Sms:
     def __init__(self, source):
         self.source = source
@@ -7,10 +11,63 @@ class Sms:
                        " including location and image of the incident is send as the mail for reference," \
                        " Please Send the Required Forces to the Location immediately."
         self.location = "Location not received yet"
-        self.api_key = os.getenv("FAST2SMS_API_KEY", "").strip()
-        self.numbers = os.getenv("FAST2SMS_NUMBERS", "").strip()
+        self.default_country_code = self._normalize_country_code(
+            os.getenv("TWILIO_DEFAULT_COUNTRY_CODE", "+91")
+        )
+        self.account_sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+        self.auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+        self.from_number = self._to_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
+        self.messaging_service_sid = os.getenv("TWILIO_MESSAGING_SERVICE_SID", "").strip()
+
+        # Keep FAST2SMS_NUMBERS as fallback input to avoid breaking older setups.
+        raw_numbers = os.getenv("TWILIO_TO_NUMBERS", "").strip() or os.getenv("FAST2SMS_NUMBERS", "").strip()
+        self.numbers = self._normalize_numbers(raw_numbers)
+
+    @staticmethod
+    def _normalize_country_code(raw_country_code):
+        digits = "".join(ch for ch in str(raw_country_code) if ch.isdigit())
+        if not digits:
+            return "+91"
+        return f"+{digits}"
+
+    def _to_e164(self, raw_number):
+        value = str(raw_number).strip()
+        if not value:
+            return ""
+
+        if value.startswith("+"):
+            digits = "".join(ch for ch in value if ch.isdigit())
+            return f"+{digits}" if digits else ""
+
+        digits = "".join(ch for ch in value if ch.isdigit())
+        if not digits:
+            return ""
+
+        if digits.startswith("00") and len(digits) > 2:
+            return f"+{digits[2:]}"
+
+        if len(digits) == 10:
+            return f"{self.default_country_code}{digits}"
+
+        if 11 <= len(digits) <= 15:
+            return f"+{digits}"
+
+        return ""
+
+    def _normalize_numbers(self, raw_numbers):
+        parts = re.split(r"[,;\n]+", str(raw_numbers).strip())
+        seen = set()
+        normalized = []
+        for part in parts:
+            if not part:
+                continue
+            formatted = self._to_e164(part)
+            if formatted and formatted not in seen:
+                seen.add(formatted)
+                normalized.append(formatted)
+        return normalized
+
     def send_sms(self):
-        url = "https://www.fast2sms.com/dev/bulkV2"
         if self.source == 0:
             self.location = "ABC Street,Inner Circle,Bengaluru"
         else:
@@ -22,32 +79,56 @@ class Sms:
             + "\nThis is an automatically generated SMS - please do not reply to it."
             + " For any queries regarding the same, please contact the Road Safety Department"
         )
-        if not self.api_key or not self.numbers:
-            print("FAST2SMS_API_KEY or FAST2SMS_NUMBERS is not configured; SMS alert skipped")
-            return False, "SMS skipped: missing FAST2SMS_API_KEY or FAST2SMS_NUMBERS"
-        querystring = {
-            "authorization": self.api_key,
-            "message": message_text,
-            "language": "english",
-            "route": "q",
-            "numbers": self.numbers,
-        }
-        headers = {'cache-control': "no-cache"}
+
+        if not self.account_sid or not self.auth_token:
+            print("TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN is not configured; SMS alert skipped")
+            return False, "SMS skipped: missing TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN"
+
+        if not self.numbers:
+            print("TWILIO_TO_NUMBERS is not configured; SMS alert skipped")
+            return False, "SMS skipped: missing TWILIO_TO_NUMBERS"
+
+        if not self.messaging_service_sid and not self.from_number:
+            print("TWILIO_FROM_NUMBER or TWILIO_MESSAGING_SERVICE_SID is not configured; SMS alert skipped")
+            return False, "SMS skipped: missing TWILIO_FROM_NUMBER or TWILIO_MESSAGING_SERVICE_SID"
+
         try:
-            response = requests.get(url, headers=headers, params=querystring, timeout=15)
-            response.raise_for_status()
+            client = Client(self.account_sid, self.auth_token)
+        except Exception as exc:
+            print(f"Unable to initialize Twilio client: {exc}")
+            return False, f"SMS client init failed: {exc}"
+
+        failed_messages = []
+        sent_count = 0
+        for number in self.numbers:
+            payload = {
+                "body": message_text,
+                "to": number,
+            }
+            if self.messaging_service_sid:
+                payload["messaging_service_sid"] = self.messaging_service_sid
+            else:
+                payload["from_"] = self.from_number
+
             try:
-                payload = response.json()
-            except ValueError:
-                payload = {}
-            if payload.get("return") is True:
-                print("SMS Alert Successfully Sent")
-                return True, "SMS alert sent"
-            error_message = payload.get("message", "Unknown Fast2SMS error")
-            print(f"SMS alert failed: {error_message}")
-            return False, f"SMS failed: {error_message}"
-        except requests.RequestException as exc:
-            print(f"Oops! Something wrong while trying to send SMS Alert: {exc}")
-            return False, f"SMS request failed: {exc}"
+                response = client.messages.create(**payload)
+                sent_count += 1
+                print(f"SMS sent to {number}. SID: {response.sid}")
+            except TwilioRestException as exc:
+                failed_messages.append(f"{number}: {exc.msg}")
+            except Exception as exc:
+                failed_messages.append(f"{number}: {exc}")
+
+        if failed_messages:
+            detail = failed_messages[0]
+            if sent_count > 0:
+                print(f"SMS partially sent via Twilio. Successful: {sent_count}, Failed: {len(failed_messages)}")
+                return False, f"SMS partially failed: {detail}"
+            print(f"SMS failed via Twilio: {detail}")
+            return False, f"SMS failed: {detail}"
+
+        print("SMS Alert Successfully Sent via Twilio")
+        return True, f"SMS alert sent to {sent_count} recipient(s)"
+
     def run_sms(self):
         return self.send_sms()

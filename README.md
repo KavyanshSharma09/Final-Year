@@ -8,7 +8,7 @@ Vehicle Crash Detector is an automated deep-learning-based software system desig
 - **High Accuracy AI Model**: Utilizes TensorFlow and the Object Detection API to accurately identify vehicle collisions. 
 - **Automated Alerting System**:
   - **Email Alerts**: Automatically sends emails containing incident details and a captured image of the crash frame to predefined emergency contacts via `smtplib`.
-  - **SMS Alerts**: Sends immediate SMS warnings securely via the **Fast2SMS API**, complete with precise location details.
+   - **SMS Alerts**: Sends immediate SMS warnings securely via the **Twilio API**, complete with precise location details.
 - **Media Archiving**: Captures the exact frame of the crash, generates a sharpened zoomed-in label image, and records a video snippet of the detection, storing them in the `outputs/` directory.
 - **Crash History & Records**: Maintains an `accident_history.jsonl` log of all detections with their respective alert statuses.
 - **Built-in Record Viewer**: A dedicated UI component (`image_data_viewer.py`) built with Tkinter ensures that previously recorded events can be easily reviewed without leaving the application.
@@ -27,7 +27,7 @@ This project is built using Python, with a modular architecture broken down into
    
 3. **Alerting System**:
    - `email_alert.py`: Constructs multipart MIME messages using captured frames and sends emails using `smtplib` over port 587.
-   - `sms_alert.py`: Uses the `requests` library to engage the Fast2SMS `bulkV2` API. It utilizes environment variables for robust and secure handling of the API keys and target phone numbers.
+   - `sms_alert.py`: Uses the Twilio Python SDK to send SMS alerts. It utilizes environment variables for robust and secure handling of credentials and recipient phone numbers.
 
 4. **Storage & Logging**:
    - Outputs are safely grouped within standard directories (`outputs/frame_img`, `outputs/detection_video`, `outputs/inside_label_img`).
@@ -45,6 +45,7 @@ Dependencies required (from `requirements.txt`):
 - `Pillow>=9.0.0`
 - `matplotlib>=3.5.0`
 - `requests>=2.28.0`
+- `twilio>=9.0.0`
 - `protobuf>=3.20.0`
 
 ## Installation
@@ -66,18 +67,22 @@ Dependencies required (from `requirements.txt`):
 
 3. **Configure SMS Credentials:**
 
-   To enable SMS alerts, you must configure Fast2SMS environment variables.
+   To enable SMS alerts, configure Twilio environment variables.
    
    **For Windows (Command Prompt):**
    ```cmd
-   set FAST2SMS_API_KEY=your_api_key_here
-   set FAST2SMS_NUMBERS=target_number_here
+   set TWILIO_ACCOUNT_SID=your_account_sid
+   set TWILIO_AUTH_TOKEN=your_auth_token
+   set TWILIO_FROM_NUMBER=+1415XXXXXXX
+   set TWILIO_TO_NUMBERS=+918791305351
    ```
 
    **For Linux/macOS:**
    ```bash
-   export FAST2SMS_API_KEY="your_api_key_here"
-   export FAST2SMS_NUMBERS="target_number_here"
+   export TWILIO_ACCOUNT_SID="your_account_sid"
+   export TWILIO_AUTH_TOKEN="your_auth_token"
+   export TWILIO_FROM_NUMBER="+1415XXXXXXX"
+   export TWILIO_TO_NUMBERS="+918791305351"
    ```
 
 ## Usage
@@ -104,7 +109,7 @@ vehicle-crash-detector-main/
 ├── vcd_ui.py                        # Tkinter User Interface definition
 ├── vehicle_crash_detection.py       # Core inference and detection script
 ├── email_alert.py                   # Mail alert generation & management
-├── sms_alert.py                     # Fast2SMS HTTP API request logic
+├── sms_alert.py                     # Twilio SMS request logic
 ├── image_data_viewer.py             # UI to read the JSONL history and display images
 ├── requirements.txt                 # Project packages dependencies
 ├── label_map.pbtxt                  # Protobuf configuration containing detection classes

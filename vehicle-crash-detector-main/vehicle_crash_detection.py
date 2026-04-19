@@ -119,11 +119,12 @@ class VehicleCrash:
         progress.update()
     def perform_label_detected(self):
         self.detections_update_label.configure(text="Vehicle Crash has been Detected")
-        email_status = "Email sent"
+        email_status = "Email not attempted"
         sms_status = "SMS not attempted"
         try:
             em = email_alert.Email(self.source)
             em.run_mail()
+            email_status = "Email sent"
             self.detections_update_label.configure(
                 text="Email Alert Send Successfully to nearby Hospital,Police Station and RTO")
         except Exception as exc:
@@ -218,7 +219,7 @@ class VehicleCrash:
                 image_np = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 input_tensor = tf.expand_dims(tf.convert_to_tensor(image_np), axis=0)
                 detections = detect_fn(input_tensor)
-                score_thresh = 0.50
+                score_thresh = 0.90
                 max_detections = 1
                 scores = detections['detection_scores'][0, :max_detections].numpy()
                 bboxes = detections['detection_boxes'][0, :max_detections].numpy()
