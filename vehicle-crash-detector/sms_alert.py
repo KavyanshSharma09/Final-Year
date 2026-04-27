@@ -1,10 +1,49 @@
 import os
 import re
+try:
+    import winreg
+except ImportError:  # Non-Windows platforms do not provide winreg.
+    winreg = None
+
 from twilio.base.exceptions import TwilioRestException
 from twilio.rest import Client
 
 
 class Sms:
+    @staticmethod
+    def _read_windows_env_var(var_name):
+        if winreg is None:
+            return ""
+
+        key_locations = [
+            (winreg.HKEY_CURRENT_USER, r"Environment"),
+            (
+                winreg.HKEY_LOCAL_MACHINE,
+                r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+            ),
+        ]
+        for hive, subkey in key_locations:
+            try:
+                with winreg.OpenKey(hive, subkey) as key:
+                    value, _ = winreg.QueryValueEx(key, var_name)
+                    if value:
+                        return str(value)
+            except OSError:
+                continue
+        return ""
+
+    @classmethod
+    def _get_env_value(cls, var_name, default=""):
+        value = os.getenv(var_name)
+        if value is not None and str(value).strip() != "":
+            return str(value)
+
+        fallback = cls._read_windows_env_var(var_name)
+        if fallback:
+            return fallback
+
+        return default
+
     def __init__(self, source):
         self.source = source
         self.message = "This is a Message send from Vehicle Crash Detector System , An accident involving a Vehicle Crash was detected from the CCTV Footage,detailed information" \
@@ -12,15 +51,15 @@ class Sms:
                        " Please Send the Required Forces to the Location immediately."
         self.location = "Location not received yet"
         self.default_country_code = self._normalize_country_code(
-            os.getenv("TWILIO_DEFAULT_COUNTRY_CODE", "+91")
+            self._get_env_value("TWILIO_DEFAULT_COUNTRY_CODE", "+91")
         )
-        self.account_sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
-        self.auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-        self.from_number = self._to_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
-        self.messaging_service_sid = os.getenv("TWILIO_MESSAGING_SERVICE_SID", "").strip()
+        self.account_sid = self._get_env_value("TWILIO_ACCOUNT_SID", "").strip()
+        self.auth_token = self._get_env_value("TWILIO_AUTH_TOKEN", "").strip()
+        self.from_number = self._to_e164(self._get_env_value("TWILIO_FROM_NUMBER", "").strip())
+        self.messaging_service_sid = self._get_env_value("TWILIO_MESSAGING_SERVICE_SID", "").strip()
 
         # Keep FAST2SMS_NUMBERS as fallback input to avoid breaking older setups.
-        raw_numbers = os.getenv("TWILIO_TO_NUMBERS", "").strip() or os.getenv("FAST2SMS_NUMBERS", "").strip()
+        raw_numbers = self._get_env_value("TWILIO_TO_NUMBERS", "").strip() or self._get_env_value("FAST2SMS_NUMBERS", "").strip()
         self.numbers = self._normalize_numbers(raw_numbers)
 
     @staticmethod
@@ -72,13 +111,20 @@ class Sms:
             self.location = "ABC Street,Inner Circle,Bengaluru"
         else:
             self.location = "BE Road ,XYZ LAYOUT,Bengaluru"
-        message_text = (
+        verbose_message_text = (
             self.message
             + "\n Location Received :"
             + self.location
             + "\nThis is an automatically generated SMS - please do not reply to it."
             + " For any queries regarding the same, please contact the Road Safety Department"
         )
+        concise_message_text = (
+            "ALERT: Vehicle crash detected. "
+            f"Location: {self.location}. "
+            "Dispatch emergency response."
+        )
+        sms_mode = self._get_env_value("TWILIO_SMS_MODE", "trial-safe").strip().lower()
+        message_text = concise_message_text if sms_mode != "full" else verbose_message_text
 
         if not self.account_sid or not self.auth_token:
             print("TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN is not configured; SMS alert skipped")
@@ -115,7 +161,21 @@ class Sms:
                 sent_count += 1
                 print(f"SMS sent to {number}. SID: {response.sid}")
             except TwilioRestException as exc:
-                failed_messages.append(f"{number}: {exc.msg}")
+                # Twilio trial accounts may reject long multi-segment SMS with error 30044.
+                if getattr(exc, "code", None) == 30044:
+                    retry_payload = dict(payload)
+                    retry_payload["body"] = concise_message_text
+                    try:
+                        response = client.messages.create(**retry_payload)
+                        sent_count += 1
+                        print(f"SMS sent to {number} with concise trial-safe body. SID: {response.sid}")
+                        continue
+                    except TwilioRestException as retry_exc:
+                        failed_messages.append(f"{number}: {retry_exc.msg}")
+                    except Exception as retry_exc:
+                        failed_messages.append(f"{number}: {retry_exc}")
+                else:
+                    failed_messages.append(f"{number}: {exc.msg}")
             except Exception as exc:
                 failed_messages.append(f"{number}: {exc}")
 

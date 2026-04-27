@@ -242,8 +242,101 @@ class VcdUI:
         self.feed_area = tk.Frame(self.feed_shell, bg=BG_STAGE)
         self.feed_area.pack(side="top", fill="both", expand=True, padx=16, pady=(0, 16))
 
+        # Show team details splash inside feed_area during loading
+        self.splash_frame = self._build_splash(self.feed_area)
+        self.splash_frame.place(relx=0.5, rely=0.4, anchor="center")
+
         self.vc = vehicle_crash_detection.VehicleCrash(self.detections_update_label, self.feed_area, self.button1)
         self.vc.load_model()
+
+        # Remove splash after model is loaded
+        self.splash_frame.destroy()
+
+    def _build_splash(self, parent):
+        """Build team details splash overlay shown during model loading."""
+        frame = tk.Frame(parent, bg=BG_STAGE)
+
+        # ── Project Title ──
+        tk.Label(
+            frame, text="CrashGuard",
+            bg=BG_STAGE, fg=ACCENT_RED,
+            font=('Bahnschrift SemiBold', 36)
+        ).pack(pady=(0, 2))
+
+        tk.Label(
+            frame, text="Vehicle Crash Detection System",
+            bg=BG_STAGE, fg=TEXT_MUTED,
+            font=('Bahnschrift', 13)
+        ).pack(pady=(0, 20))
+
+        # ── Accent Divider ──
+        tk.Frame(frame, bg=ACCENT_TEAL, height=3, width=320).pack(pady=(0, 20))
+
+        # ── Project Info ──
+        info_items = [
+            ("College",    "Hindustan College of Science & Technology"),
+            ("Department", "B.Tech \u2014 Computer Science & Engineering"),
+            ("Batch",      "2022 \u2013 2026"),
+            ("Group",      "G-32"),
+        ]
+
+        for label_text, value_text in info_items:
+            row = tk.Frame(frame, bg=BG_STAGE)
+            row.pack(fill="x", pady=2)
+            tk.Label(
+                row, text=f"{label_text}:", width=12, anchor="e",
+                bg=BG_STAGE, fg=TEXT_MUTED,
+                font=('Bahnschrift', 11)
+            ).pack(side="left")
+            tk.Label(
+                row, text=value_text, anchor="w",
+                bg=BG_STAGE, fg=TEXT_PRIMARY,
+                font=('Bahnschrift', 11)
+            ).pack(side="left", padx=(8, 0))
+
+        # ── Divider ──
+        tk.Frame(frame, bg=BG_PANEL, height=1, width=320).pack(pady=16)
+
+        # ── Team Members ──
+        tk.Label(
+            frame, text="TEAM MEMBERS",
+            bg=BG_STAGE, fg=ACCENT_TEAL,
+            font=('Bahnschrift SemiBold', 11)
+        ).pack(pady=(0, 10))
+
+        members = [
+            "Kavyansh Sharma",
+            "Manish Singh",
+            "Rohit Rajput",
+            "Saksham Jain",
+        ]
+        accent_colors = [ACCENT_RED, ACCENT_TEAL, "#e67e22", "#8e44ad"]
+
+        for i, name in enumerate(members):
+            member_row = tk.Frame(frame, bg=BG_STAGE)
+            member_row.pack(fill="x", pady=3)
+
+            # Color dot
+            dot = tk.Canvas(
+                member_row, width=10, height=10,
+                bg=BG_STAGE, highlightthickness=0
+            )
+            dot.pack(side="left", padx=(40, 8), pady=2)
+            dot.create_oval(1, 1, 9, 9, fill=accent_colors[i], outline="")
+
+            tk.Label(
+                member_row, text=name,
+                bg=BG_STAGE, fg=TEXT_PRIMARY,
+                font=('Bahnschrift', 12), anchor="w"
+            ).pack(side="left")
+
+            tk.Label(
+                member_row, text=f"  \u2022  Member {i + 1}",
+                bg=BG_STAGE, fg=TEXT_MUTED,
+                font=('Bahnschrift', 10), anchor="w"
+            ).pack(side="left")
+
+        return frame
 
     def _add_sidebar_hover(self, button):
         button.bind("<Enter>", lambda _event: button.config(bg="#223041"))

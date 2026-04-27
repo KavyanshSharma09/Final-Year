@@ -156,7 +156,7 @@ class VehicleCrash:
         style.configure("Horizontal.TProgressbar", troughcolor='white', background='black', thickness=30)
         progress = ttk.Progressbar(self.content, orient=tk.HORIZONTAL, style="Horizontal.TProgressbar", length=300,
                                    mode='determinate')
-        progress.pack(pady=200, side="top", anchor="s")
+        progress.pack(side="bottom", pady=(0, 30))
         self.detections_update_label.configure(text="Loading 0%")
         self.update_progress(progress, 0)
         time.sleep(0.1)

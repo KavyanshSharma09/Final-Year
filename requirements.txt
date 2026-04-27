@@ -1,1 +1,2 @@
+# Install app dependencies from the inner project directory.
 -r vehicle-crash-detector-main/requirements.txt
